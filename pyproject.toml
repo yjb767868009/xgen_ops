@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xgen-ops"
+version = "0.1.0"
+description = "Standalone PyTorch fusion operators for Huawei Ascend, extracted from xGen V0.7.3"
+readme = "README.md"
+requires-python = ">=3.10"
+license-files = ["LICENSE-CANN.txt", "NOTICE.md"]
+
+[tool.setuptools]
+packages = ["xgen_ops"]
+include-package-data = false

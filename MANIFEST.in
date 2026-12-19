@@ -1,0 +1,6 @@
+include README.md NOTICE.md LICENSE-CANN.txt build_native.py
+recursive-include xgen_ops *.h *.asc *.cmake CMakeLists.txt *.md
+recursive-include tests *.py
+recursive-exclude xgen_ops/*/build *
+recursive-exclude xgen_ops/build *
+global-exclude *.so *.o *.pyc
