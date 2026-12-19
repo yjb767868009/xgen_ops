@@ -26,13 +26,48 @@ python -c 'import json; d=json.load(open("xgen_ops/build/native.json")); print(d
 - **构建 wheel**使用 `pip wheel --no-deps . -w dist`。在匹配的 Python、CANN 和 PyTorch ABI 环境安装。可编辑安装需保留项目目录和构建产物。
 
 <a id="xgen-v073"></a>
-## 接入 xGen V0.7.3
+## 在 xGen V0.7.3 中使用 xgen_ops
 
-xGen V0.7.3 的模型仍使用原有的 Python 封装。要让封装加载独立仓库的 8 个库，需要在启动进程之前指定库路径。只安装包不会自动切换 xGen 的加载路径。
+先检查 xGen 根目录中是否有 `x_base/tests/check_xgen_ops.py`。本节适用于带这个适配层检测脚本的版本。旧版 V0.7.3 请使用下方折叠说明。模型仍调用 `x_base.operator.npu_fusion`。该层保留 H3 形状检查、快速路径选择和通信调度，按需调用 `xgen_ops`。无需指定八个动态库的路径。切换版本后请新开进程，避免同一进程加载两套同名算子。
+
+### 1. 安装算子和框架
+
+从 xGen 根目录执行。先准备 Linux aarch64、CANN Toolkit 与算子包、CMake 3.20 以上、C++17、匹配的 PyTorch、torch_npu 及框架依赖。源码构建需要 setuptools 77.0.3 或更新版本和 wheel。已有同级算子仓时跳过下载，保留所需版本。已安装匹配的算子 wheel 时跳过源码安装。
+
+```bash
+git clone https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
+git -C ../xgen_ops checkout --detach 5a32ec0dc29c7a15308c069ae20ffe006ce4b4e8
+source /usr/local/Ascend/cann-9.1.0/set_env.sh
+python -m pip install -e ../xgen_ops
+python -m pip install --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
+python -c 'import xgen_ops; print(xgen_ops.__file__)'
+```
+
+算子仓负责原生编译，x_base 安装仅包含 Python 适配层。请移除旧终端中设置的 `XGEN_BUILD_NPU_FUSION=0`，它会跳过独立包的编译。无需加载旧的 `build/xgen-ops-env.sh` 或设置 `H3_*_LIBRARY`。可编辑安装后保留源码目录和构建结果。有卡安装会自动验卡，请预先指定已分配的空闲卡。无卡构建时不挂载设备和宿主驱动。
+
+### 2. 验证
+
+```bash
+# Meta 检查需要已构建的库，不执行设备计算
+XGEN_NPU_META=1 python x_base/tests/test_npu_fusion_meta.py
+
+# 在运行机执行。将 0 换成已分配的空闲卡
+ASCEND_RT_VISIBLE_DEVICES=0 python -m xgen_ops.smoke
+ASCEND_RT_VISIBLE_DEVICES=0 python x_base/tests/check_xgen_ops.py
+```
+
+第一条设备命令检查八库哈希和基础数值。第二条通过 xGen 调用 34 个接口，检查库来源、有效输出、浮点有限性和 3 条快速路径。可用 `--reference` 传入同种输入下 `xgen_ops/tests/compare_builds.py` 的单轮 JSON，对比 76 项输出的类型、形状与有效字节哈希。单卡测试不覆盖 SP8 通信或整网推理。
+
+整套安装工具如果支持第二个参数，可使用 `bash tools/install_h3_npu.sh ../vc-attention.tar ../xgen_ops`，也可把第二个参数换成匹配环境的 wheel。VC、OPP 和模型资产按框架的说明准备。Omni performance 模式需要在 Omni 的 Python 环境中独立安装相同源码、匹配其 ABI 的算子包。
+
+<details>
+<summary>旧版 V0.7.3 兼容安装（缺少 check_xgen_ops.py）</summary>
+
+以下命令仅用于仍按动态库路径加载算子的旧框架。已迁移的版本请跳过本节。
 
 ### 1. 分别获取框架和算子
 
-已有 xGen V0.7.3 的用户从 xGen 根目录开始，跳过前两行。若已安装指定版本的独立包，可在 xGen 根目录直接进入第 2 步。以下命令将两个仓库放在同一级目录，并锁定经过 B3 验证的算子源码。
+已有 xGen V0.7.3 的用户从 xGen 根目录开始，跳过前两行。若已安装指定版本的独立包，可在旧版 xGen 根目录直接进入折叠说明的第 2 步。以下命令将两个仓库放在同一级目录，并锁定经过 B3 验证的算子源码。
 
 ```bash
 git clone --branch V0.7.3 --single-branch https://github.com/lightnateriver/xGen.git xGen
@@ -50,7 +85,7 @@ python -m pip install --no-deps -e ../xgen_ops
 从 xGen 根目录执行，确保已激活安装独立包的同一 Python 环境，并已准备好 xGen 的框架依赖。已有框架可跳过第一个安装命令。`XGEN_BUILD_NPU_FUSION=0` 仅作用于该命令，防止带自动编译钩子的 x_base 再编译一套库。
 
 ```bash
-XGEN_BUILD_NPU_FUSION=0 python -m pip install --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
+XGEN_BUILD_NPU_FUSION=0 python -m pip install --use-pep517 --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
 mkdir -p build
 cat > build/xgen-ops-env.sh <<'BASH'
 _ops="$(python -c 'from pathlib import Path; import xgen_ops; print(Path(xgen_ops.__file__).resolve().parent)')" || return 1
@@ -79,6 +114,8 @@ XGEN_NPU_META=1 python x_base/tests/test_npu_fusion_meta.py
 烟测会校验八库哈希和计算结果，成功时输出 `8/8 exact`。无卡构建后在 B3 运行时可见 `compiled Ascend910B2 device Ascend910B3`。第二条命令通过 xGen 的加载器检查 Meta 接口。新终端加载 CANN、激活同一 Python 环境后，在 xGen 根目录重新执行 `source build/xgen-ops-env.sh`。
 
 独立仓只提供融合算子。运行视频或图像模型时，还需按所选方案准备 VC-Attention、VcLaser OPP 和模型资产。使用外部库时跳过 `tools/build_h3_optimizations.sh`。若 xGen 版本包含 `tools/install_h3_npu.sh` 和 `tools/check_h3_npu.py`，那套离线流程会构建并校验框架内置库，请另建环境运行这套流程。
+
+</details>
 
 ## 调用
 
