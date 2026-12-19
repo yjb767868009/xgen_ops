@@ -1,4 +1,4 @@
-"""Build the eight xGen fusion libraries using the active PyTorch environment."""
+"""Build the seven xGen fusion libraries using the active PyTorch environment."""
 import argparse
 import hashlib
 from importlib import metadata, util
@@ -12,6 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 FUSION = ROOT / "xgen_ops"
+from xgen_ops import __version__
 from xgen_ops.target import family, fields, has_device_nodes, install_info, select_target
 
 
@@ -36,7 +37,7 @@ def build_identity(cann, soc, profiles):
                     "*/op_extension/*.asc", "*/op_kernel/*.asc", "*/op_kernel/*.h"):
         files.extend(FUSION.glob(pattern))
     info = install_info(cann, "ascend_toolkit_install.info") + install_info(cann, "ascend_ops_install.info")
-    return dict(family=family(soc), compiler_soc=soc, arch="dav-2201",
+    return dict(package_version=__version__, family=family(soc), compiler_soc=soc, arch="dav-2201",
                 cann_version=sorted({v for p in info for k, v in fields(p) if k == "version"}),
                 platform={p.name: sha256(p) for p in profiles + info},
                 runtime=runtime_details(), sources={str(p.relative_to(ROOT)): sha256(p) for p in sorted(files)})
@@ -54,8 +55,8 @@ def compile_libraries(build, soc):
     subprocess.run(["cmake", "--build", str(build), "--parallel", os.getenv("BUILD_JOBS", "4"),
                     "--target", "h3_fusion"], check=True)
     libraries = sorted(build.glob("*/libh3*.so"))
-    if len(libraries) != 8 or not all(p.stat().st_size for p in libraries):
-        raise RuntimeError(f"Expected eight fusion libraries under {build}, got {libraries}")
+    if len(libraries) != 7 or not all(p.stat().st_size for p in libraries):
+        raise RuntimeError(f"Expected seven fusion libraries under {build}, got {libraries}")
     outputs = {}
     digests = {}
     for library in libraries:

@@ -7,9 +7,7 @@ import re
 def family(soc):
     if re.fullmatch(r"Ascend910B(?:[1-4]|2C|4-1)", soc):
         return "ascend910b"
-    if re.fullmatch(r"Ascend910_93[0-9]{2}", soc):
-        return "ascend910_93"
-    raise ValueError(f"Unsupported Ascend SoC {soc!r}, expected an exact A2 or A3 SKU")
+    raise ValueError(f"Unsupported Ascend SoC {soc!r}, expected a 910B A2 SKU")
 
 
 def has_device_nodes(dev=Path("/dev")):
@@ -29,7 +27,8 @@ def install_info(cann, name):
 
 
 def check_profile(cann, soc):
-    short = "Ascend910B" if family(soc) == "ascend910b" else "Ascend910_93"
+    family(soc)
+    short = "Ascend910B"
     roots = [cann / "data/platform_config", cann / "compiler/data/platform_config",
              *cann.glob("*/data/platform_config")]
     matches = []

@@ -1,7 +1,7 @@
 # Source and license notices
 
-This repository extracts the H3 Ascend C operators from xGen V0.7.3 and
-includes the A2 build and runtime adaptations. The operators are intended
+This repository extracts the H3 Ascend C operators from xGen v0.7.1 and
+uses the standalone A2 build and packaging tools. The operators are intended
 for Huawei Ascend systems. The Python package, installation entry points
 and regression tests have been adapted for standalone use.
 

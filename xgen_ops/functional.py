@@ -1,4 +1,4 @@
-"""Inference-only tensor interfaces for the seven lightweight libraries."""
+"""Inference-only tensor interfaces for the seven v0.7.1 libraries."""
 from .capabilities import get_vector_blocks
 from .loader import load
 
@@ -28,12 +28,6 @@ def norm_affine_quant(x, weight, scale, shift, indices, *, eps=1e-5, blocks=None
     """Apply RMSNorm, indexed affine modulation and per-token quantization."""
     _check(x, weight, scale, shift)
     return load("norm").fused(x, weight, scale, shift, indices, eps, _limit(x, blocks))
-
-
-def residual_norm_affine_quant(x, branch, gate, weight, scale, shift, indices, *, eps=1e-5, blocks=None):
-    """Return the updated BF16 residual, INT8 rows and their FP32 scales."""
-    _check(x, branch, gate, weight, scale, shift)
-    return load("norm").residual_fused(x, branch, gate, weight, scale, shift, indices, eps, _limit(x, blocks))
 
 
 def partial_rope(q, k, cos, sin, *, tile_heads=32, blocks=None):

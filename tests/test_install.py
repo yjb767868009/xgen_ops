@@ -62,7 +62,8 @@ class FusionInstall(unittest.TestCase):
     def test_exact_skus(self):
         for suffix in ("1", "2", "2C", "3", "4", "4-1"):
             self.assertEqual(target.family("Ascend910B" + suffix), "ascend910b")
-        self.assertEqual(target.family("Ascend910_9392"), "ascend910_93")
+        with self.assertRaises(ValueError):
+            target.family("Ascend910_9392")
         for invalid in ("", "Ascend910B", "Ascend910B20", "Ascend910B3X", "Ascend910_939", "Ascend950"):
             with self.assertRaises(ValueError):
                 target.family(invalid)
@@ -85,7 +86,7 @@ class FusionInstall(unittest.TestCase):
                 target.select_target(self.root, True)
 
     def test_explicit_block_limit(self):
-        for value, expected in (("", 64), ("3", 3), ("40", 40), ("garbage", 64), ("65", 64)):
+        for value, expected in (("", 40), ("3", 3), ("40", 40), ("garbage", 40), ("41", 40)):
             with patch.dict(os.environ, H3_NPU_VECTOR_BLOCKS=value):
                 self.assertEqual(capabilities.get_vector_blocks(), expected)
 

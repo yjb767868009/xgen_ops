@@ -1,21 +1,20 @@
-"""Run one deterministic check per fusion library, including all eight library hashes."""
+"""Run one deterministic check per fusion library, including all seven library hashes."""
 import hashlib
-import json
 from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401
 
-from .loader import LIBRARIES, load
+from .loader import LIBRARIES, build_record, load
 
 ROOT = Path(__file__).resolve().parent
 
 
 def load_libraries():
-    record = json.loads((ROOT / "build/native.json").read_text())
+    record = build_record()
     libs = record["libraries"]
     if set(libs) != {entry.path for entry in LIBRARIES.values()}:
-        raise RuntimeError("Expected eight xGen fusion libraries")
+        raise RuntimeError("Expected seven xGen fusion libraries")
     for name, entry in LIBRARIES.items():
         path = ROOT / entry.path
         if hashlib.sha256(path.read_bytes()).hexdigest() != libs[entry.path]:
@@ -56,13 +55,6 @@ def check():
     norm = ops.h3_phaa_nq2_cached.fused(torch.zeros_like(x).npu(), table[0].npu(),
                                        table.npu(), shift.npu(), idx)
     exact("norm", norm, (q[:1].expand_as(q), torch.ones(rows)))
-    for width in (5696, 5697, 6144):
-        zeros = torch.zeros(1, rows, width, dtype=bf).npu()
-        ones = torch.ones(1, width, dtype=bf).npu()
-        bias = torch.full((1, width), 127, dtype=bf).npu()
-        outputs = ops.h3_phaa_nq2_cached.residual_fused(zeros, zeros, ones, ones[0], ones, bias, idx)
-        exact(f"norm_{width}", outputs, (torch.zeros(1, rows, width, dtype=bf),
-              torch.full((rows, width), 127, dtype=torch.int8), torch.ones(rows)))
 
     cos = torch.ones(rows, 96)
     pair = ops.h3_phaa_partial_rope.partial_rope_pair(
@@ -84,15 +76,10 @@ def check():
     exact("preprocess", ops.h3_phaa_preprocess.run(a.npu(), (-a).npu(), z.npu()),
           (pad, -pad, torch.zeros_like(pad)))
 
-    v = torch.arange(384 * 8 * 128).remainder(127).reshape(1, 384, 8, 128).to(bf)
-    vh = v.permute(2, 0, 1, 3).half().contiguous()
-    vh[:, :, 257:] = 0
-    exact("quanta2a", (ops.h3_quanta2a_ops.v_pack_bhsd(v.npu(), 257),), (vh,))
-
 
 if __name__ == "__main__":
     torch.npu.set_device(0)
     profile = load_libraries()
     check()
     torch.npu.synchronize()
-    print("8/8 exact, compiled", profile, "device", torch.npu.get_device_name(0))
+    print("7/7 exact, compiled", profile, "device", torch.npu.get_device_name(0))

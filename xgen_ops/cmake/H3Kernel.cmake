@@ -16,7 +16,7 @@ if(NOT NPU_STATUS EQUAL 0 OR "${NPU_PATH}" STREQUAL "")
 endif()
 
 # ASC compiles for an ISA, unlike ascendc.cmake's SKU-specific interface.
-# Embed the validated profile for the host-side compatibility check.
+# Validate the selected A2 configuration without initializing a device.
 if(DEFINED ENV{H3_NPU_ARCH} AND NOT "$ENV{H3_NPU_ARCH}" STREQUAL "dav-2201")
     message(FATAL_ERROR "H3 vector operators require dav-2201")
 endif()
@@ -33,6 +33,5 @@ function(h3_add_kernel target source)
     target_include_directories(${target} PRIVATE ${TORCH_INCLUDE_DIRS} ${NPU_PATH}/include "$ENV{ASCEND_HOME_PATH}/include")
     target_link_directories(${target} PRIVATE ${NPU_PATH}/lib "$ENV{ASCEND_HOME_PATH}/lib64")
     target_link_libraries(${target} PRIVATE ${TORCH_LIBRARIES} torch_npu ascendcl ascendc_runtime tiling_api register platform unified_dlog dl m graph_base)
-    target_compile_definitions(${target} PRIVATE H3_FUSION_SOC="${H3_FUSION_SOC}")
     target_compile_options(${target} PRIVATE ${TORCH_CXX_FLAGS} $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>)
 endfunction()

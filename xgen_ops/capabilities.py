@@ -15,11 +15,11 @@ PHAA_HEADS = 56
 PHAA_HEAD_DIM = 128
 PHAA_CHUNK_HEADS = 2
 MERGE_MAX_SEQUENCE = 1 << 20
-MAX_VECTOR_BLOCKS = 64
+MAX_VECTOR_BLOCKS = 40
 
 
 def get_vector_blocks(device=None) -> int:
-    """Return the requested upper bound. The guarded native launch queries the AIV count."""
+    """The v0.7.1 kernels accept between 1 and 40 vector blocks."""
     value = os.environ.get("H3_NPU_VECTOR_BLOCKS", "").strip()
     if value:
         try:
