@@ -4,15 +4,19 @@ PyTorch fusion operators for Huawei Ascend, extracted from xGen V0.7.3.
 
 独立的 Ascend C 推理算子包。8 个默认动态库提供 34 个 PyTorch 算子，保留原有的 `torch.ops` 名称和 Meta 接口。安装和调用无需 xGen、Diffusers、MindIE-SD、VC-Attention 或模型权重。
 
-## 安装
+**使用 xGen V0.7.3**　请直接查看[双仓安装和八库接入](#xgen-v073)。只调用算子时按下节安装。
+
+## 单独安装算子
 
 使用 Linux aarch64、CANN Toolkit 和对应的算子包，预先安装匹配的 PyTorch 与 torch_npu。编译需要 CMake 3.20 以上、Make、C++17 和 Ascend C 编译器。参考环境为 Python 3.12、CANN 9.1.0、PyTorch 2.10.0+cpu 和 torch_npu 2.10.0.post4。
 
-在仓库根目录执行以下命令。构建环境需要 setuptools 77.0.3 或更新版本以及 wheel。
+已有源码时从仓库根目录执行，跳过前两行。构建环境需要 setuptools 77.0.3 或更新版本以及 wheel。
 
 ```bash
+git clone https://github.com/yjb767868009/xgen_ops.git
+cd xgen_ops
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
-pip install -e .
+python -m pip install -e .
 python -c 'import json; d=json.load(open("xgen_ops/build/native.json")); print(d["compiler_soc"], d["status"])'
 ```
 
@@ -20,6 +24,61 @@ python -c 'import json; d=json.load(open("xgen_ops/build/native.json")); print(d
 - **有卡安装**使用逻辑 0 号设备选择具体型号，编译后运行八库正确性检查。可通过 `ASCEND_RT_VISIBLE_DEVICES` 选择设备。驱动初始化或测试失败会使安装失败。
 - **断网构建**可设置 `PIP_NO_INDEX=1` 和 `PIP_FIND_LINKS` 使用本地构建依赖。依赖已经装好时，也可使用 `pip install --no-build-isolation --no-deps -e .`。
 - **构建 wheel**使用 `pip wheel --no-deps . -w dist`。在匹配的 Python、CANN 和 PyTorch ABI 环境安装。可编辑安装需保留项目目录和构建产物。
+
+<a id="xgen-v073"></a>
+## 接入 xGen V0.7.3
+
+xGen V0.7.3 的模型仍使用原有的 Python 封装。要让封装加载独立仓库的 8 个库，需要在启动进程之前指定库路径。只安装包不会自动切换 xGen 的加载路径。
+
+### 1. 分别获取框架和算子
+
+已有 xGen V0.7.3 的用户从 xGen 根目录开始，跳过前两行。若已安装指定版本的独立包，可在 xGen 根目录直接进入第 2 步。以下命令将两个仓库放在同一级目录，并锁定经过 B3 验证的算子源码。
+
+```bash
+git clone --branch V0.7.3 --single-branch https://github.com/lightnateriver/xGen.git xGen
+cd xGen
+git clone https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
+git -C ../xgen_ops checkout --detach 5a32ec0dc29c7a15308c069ae20ffe006ce4b4e8
+source /usr/local/Ascend/cann-9.1.0/set_env.sh
+python -m pip install --no-deps -e ../xgen_ops
+```
+
+断网部署时，在联网机器完成下载和版本选择，将两个源码目录带到目标机器。若已安装构建依赖，在目标机使用 `python -m pip install --no-build-isolation --no-deps -e ../xgen_ops`。也可将同环境构建的 wheel 带到目标机安装。无卡构建时不要挂载设备或宿主驱动。
+
+### 2. 安装框架并指定库路径
+
+从 xGen 根目录执行，确保已激活安装独立包的同一 Python 环境，并已准备好 xGen 的框架依赖。已有框架可跳过第一个安装命令。`XGEN_BUILD_NPU_FUSION=0` 仅作用于该命令，防止带自动编译钩子的 x_base 再编译一套库。
+
+```bash
+XGEN_BUILD_NPU_FUSION=0 python -m pip install --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
+mkdir -p build
+cat > build/xgen-ops-env.sh <<'BASH'
+_ops="$(python -c 'from pathlib import Path; import xgen_ops; print(Path(xgen_ops.__file__).resolve().parent)')" || return 1
+export H3_SWIGLU_QUANT_REUSE_LIBRARY="$_ops/f1b/build/libh3_swiglu_quant_reuse.so"
+export H3_GATE_RESIDUAL_LIBRARY="$_ops/f2a/build/libh3_gate_residual.so"
+export H3_NQ2_CACHED_LIBRARY="$_ops/f2_nq2/build/libh3_norm_affine_quant2_cached.so"
+export H3_PARTIAL_ROPE_LIBRARY="$_ops/f3/build/libh3_partial_rope.so"
+export H3_PHAA_LAYOUT_LIBRARY="$_ops/f4/build/libh3_phaa_layout.so"
+export H3_PHAA_PREPROCESS_LIBRARY="$_ops/f4_preprocess/build/libh3_phaa_preprocess.so"
+export H3_MERGE_QUANT_LIBRARY="$_ops/f4_merge_quant/build/libh3_merge_quant.so"
+export H3_QUANTA2A_OPS_LIBRARY="$_ops/f5_quanta2a/build/libh3_quanta2a_ops.so"
+unset _ops
+BASH
+source build/xgen-ops-env.sh
+```
+
+### 3. 在运行机验证
+
+在映射了设备和驱动的机器上选择一张已分配的空闲卡。下面的 0 号卡仅作为示例，临时设置不会改变之后的多卡可见范围。两个测试分别在独立进程运行。
+
+```bash
+ASCEND_RT_VISIBLE_DEVICES=0 python -m xgen_ops.smoke
+XGEN_NPU_META=1 python x_base/tests/test_npu_fusion_meta.py
+```
+
+烟测会校验八库哈希和计算结果，成功时输出 `8/8 exact`。无卡构建后在 B3 运行时可见 `compiled Ascend910B2 device Ascend910B3`。第二条命令通过 xGen 的加载器检查 Meta 接口。新终端加载 CANN、激活同一 Python 环境后，在 xGen 根目录重新执行 `source build/xgen-ops-env.sh`。
+
+独立仓只提供融合算子。运行视频或图像模型时，还需按所选方案准备 VC-Attention、VcLaser OPP 和模型资产。使用外部库时跳过 `tools/build_h3_optimizations.sh`。若 xGen 版本包含 `tools/install_h3_npu.sh` 和 `tools/check_h3_npu.py`，那套离线流程会构建并校验框架内置库，请另建环境运行这套流程。
 
 ## 调用
 
