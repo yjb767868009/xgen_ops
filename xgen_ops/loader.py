@@ -1,7 +1,10 @@
 """Register each Torch namespace once, without probing any NPU at import."""
+import json
 from pathlib import Path
 from threading import Lock
 from typing import NamedTuple
+
+from ._version import __version__
 
 
 class Library(NamedTuple):
@@ -25,6 +28,15 @@ _loaded = {}
 _lock = Lock()
 
 
+def build_record():
+    """Reject stale native builds after switching source versions."""
+    record = json.loads((_root / "build/native.json").read_bytes())
+    expected = {entry.path for entry in LIBRARIES.values()}
+    if record.get("package_version") != __version__ or set(record.get("libraries", {})) != expected:
+        raise RuntimeError(f"Native build does not match xgen-ops {__version__}. Reinstall in a clean checkout.")
+    return record
+
+
 def load(name, path=None):
     """Return the registered namespace. An override is accepted only on first use."""
     if path is None and name in _loaded:
@@ -38,6 +50,8 @@ def load(name, path=None):
             if path is not None and previous != Path(path).resolve():
                 raise RuntimeError(f"{entry.namespace} is already loaded from {previous}")
             return ops
+        if path is None:
+            build_record()
         library = (_root / entry.path if path is None else Path(path)).resolve()
         ops = getattr(torch.ops, entry.namespace)
         if hasattr(ops, entry.probe):

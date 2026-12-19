@@ -1,5 +1,6 @@
 """Ascend C fusion operators. Importing the package never initializes the NPU."""
 
+from ._version import __version__
 from .functional import (
     gate_residual,
     merge_back,

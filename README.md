@@ -4,6 +4,15 @@ PyTorch fusion operators for Huawei Ascend, extracted from xGen V0.7.3.
 
 独立的 Ascend C 推理算子包。8 个默认动态库提供 34 个 PyTorch 算子，保留原有的 `torch.ops` 名称和 Meta 接口。安装和调用无需 xGen、Diffusers、MindIE-SD、VC-Attention 或模型权重。
 
+## 选择与框架匹配的版本
+
+| xGen | xgen_ops 标签 | 默认库 | 接口 | 主要区别 |
+|---|---|---:|---:|---|
+| [v0.7.1](https://github.com/lightnateriver/xGen/tree/9f49ece64c36c5b1e1fab527ce2df7e02826023d) | [v0.7.1](https://github.com/yjb767868009/xgen_ops/tree/v0.7.1) | 7 | 9 | 原版 A2 算子，分核上限 40 |
+| [V0.7.3](https://github.com/lightnateriver/xGen/tree/f5ace1c6d0ed09b094fd74659e90c953637d4740) | [v0.7.3](https://github.com/yjb767868009/xgen_ops/tree/v0.7.3) | 8 | 34 | 新增残差归一化量化和 24 个 F5 接口，保留独立包的 A2 适配 |
+
+两个版本使用相同的包名和部分相同的 Torch 命名空间。每个环境安装一个版本，切换后重启 Python 进程。建议使用不同源码目录和虚拟环境。切换标签后请重新构建，避免复用旧目录的动态库。
+
 **使用 xGen V0.7.3**　请直接查看[双仓安装和八库接入](#xgen-v073)。只调用算子时按下节安装。
 
 ## 单独安装算子
@@ -13,7 +22,7 @@ PyTorch fusion operators for Huawei Ascend, extracted from xGen V0.7.3.
 已有源码时从仓库根目录执行，跳过前两行。构建环境需要 setuptools 77.0.3 或更新版本以及 wheel。
 
 ```bash
-git clone https://github.com/yjb767868009/xgen_ops.git
+git clone --branch v0.7.3 --single-branch https://github.com/yjb767868009/xgen_ops.git
 cd xgen_ops
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
 python -m pip install -e .
@@ -28,19 +37,18 @@ python -c 'import json; d=json.load(open("xgen_ops/build/native.json")); print(d
 <a id="xgen-v073"></a>
 ## 在 xGen V0.7.3 中使用 xgen_ops
 
-先检查 xGen 根目录中是否有 `x_base/tests/check_xgen_ops.py`。本节适用于带这个适配层检测脚本的版本。旧版 V0.7.3 请使用下方折叠说明。模型仍调用 `x_base.operator.npu_fusion`。该层保留 H3 形状检查、快速路径选择和通信调度，按需调用 `xgen_ops`。无需指定八个动态库的路径。切换版本后请新开进程，避免同一进程加载两套同名算子。
+使用[独立包适配分支](https://github.com/lightnateriver/xGen/tree/codex/xgen-ops-v073)时，请先检查 xGen 根目录中是否有 `x_base/tests/check_xgen_ops.py`。本节适用于带这个适配层检测脚本的版本。旧版 V0.7.3 请使用下方折叠说明。模型仍调用 `x_base.operator.npu_fusion`。该层保留 H3 形状检查、快速路径选择和通信调度，按需调用 `xgen_ops`。无需指定八个动态库的路径。切换版本后请新开进程，避免同一进程加载两套同名算子。
 
 ### 1. 安装算子和框架
 
 从 xGen 根目录执行。先准备 Linux aarch64、CANN Toolkit 与算子包、CMake 3.20 以上、C++17、匹配的 PyTorch、torch_npu 及框架依赖。源码构建需要 setuptools 77.0.3 或更新版本和 wheel。已有同级算子仓时跳过下载，保留所需版本。已安装匹配的算子 wheel 时跳过源码安装。
 
 ```bash
-git clone https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
-git -C ../xgen_ops checkout --detach 5a32ec0dc29c7a15308c069ae20ffe006ce4b4e8
+git clone --branch v0.7.3 --single-branch https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
 python -m pip install -e ../xgen_ops
 python -m pip install --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
-python -c 'import xgen_ops; print(xgen_ops.__file__)'
+python -c 'import xgen_ops; assert xgen_ops.__version__ == "0.7.3"; print(xgen_ops.__file__)'
 ```
 
 算子仓负责原生编译，x_base 安装仅包含 Python 适配层。请移除旧终端中设置的 `XGEN_BUILD_NPU_FUSION=0`，它会跳过独立包的编译。无需加载旧的 `build/xgen-ops-env.sh` 或设置 `H3_*_LIBRARY`。可编辑安装后保留源码目录和构建结果。有卡安装会自动验卡，请预先指定已分配的空闲卡。无卡构建时不挂载设备和宿主驱动。
@@ -72,8 +80,7 @@ ASCEND_RT_VISIBLE_DEVICES=0 python x_base/tests/check_xgen_ops.py
 ```bash
 git clone --branch V0.7.3 --single-branch https://github.com/lightnateriver/xGen.git xGen
 cd xGen
-git clone https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
-git -C ../xgen_ops checkout --detach 5a32ec0dc29c7a15308c069ae20ffe006ce4b4e8
+git clone --branch v0.7.3 --single-branch https://github.com/yjb767868009/xgen_ops.git ../xgen_ops
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
 python -m pip install --no-deps -e ../xgen_ops
 ```
@@ -87,19 +94,7 @@ python -m pip install --no-deps -e ../xgen_ops
 ```bash
 XGEN_BUILD_NPU_FUSION=0 python -m pip install --use-pep517 --no-build-isolation --no-deps -e ./x_base -e ./x_diffusers
 mkdir -p build
-cat > build/xgen-ops-env.sh <<'BASH'
-_ops="$(python -c 'from pathlib import Path; import xgen_ops; print(Path(xgen_ops.__file__).resolve().parent)')" || return 1
-export H3_SWIGLU_QUANT_REUSE_LIBRARY="$_ops/f1b/build/libh3_swiglu_quant_reuse.so"
-export H3_GATE_RESIDUAL_LIBRARY="$_ops/f2a/build/libh3_gate_residual.so"
-export H3_NQ2_CACHED_LIBRARY="$_ops/f2_nq2/build/libh3_norm_affine_quant2_cached.so"
-export H3_PARTIAL_ROPE_LIBRARY="$_ops/f3/build/libh3_partial_rope.so"
-export H3_PHAA_LAYOUT_LIBRARY="$_ops/f4/build/libh3_phaa_layout.so"
-export H3_PHAA_PREPROCESS_LIBRARY="$_ops/f4_preprocess/build/libh3_phaa_preprocess.so"
-export H3_MERGE_QUANT_LIBRARY="$_ops/f4_merge_quant/build/libh3_merge_quant.so"
-export H3_QUANTA2A_OPS_LIBRARY="$_ops/f5_quanta2a/build/libh3_quanta2a_ops.so"
-unset _ops
-BASH
-source build/xgen-ops-env.sh
+python -m xgen_ops.env > build/xgen-ops-env.sh && source build/xgen-ops-env.sh
 ```
 
 ### 3. 在运行机验证

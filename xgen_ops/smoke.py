@@ -1,18 +1,17 @@
 """Run one deterministic check per fusion library, including all eight library hashes."""
 import hashlib
-import json
 from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401
 
-from .loader import LIBRARIES, load
+from .loader import LIBRARIES, build_record, load
 
 ROOT = Path(__file__).resolve().parent
 
 
 def load_libraries():
-    record = json.loads((ROOT / "build/native.json").read_text())
+    record = build_record()
     libs = record["libraries"]
     if set(libs) != {entry.path for entry in LIBRARIES.values()}:
         raise RuntimeError("Expected eight xGen fusion libraries")

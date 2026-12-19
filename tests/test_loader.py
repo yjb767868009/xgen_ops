@@ -1,5 +1,6 @@
 """No NPU or Torch installation is required for loader contract tests."""
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from xgen_ops import loader
+from xgen_ops import __version__, loader
 
 
 class LoaderTest(unittest.TestCase):
@@ -16,10 +17,17 @@ class LoaderTest(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.entry = loader.LIBRARIES["quanta2a"]
+        self.name = "quanta2a"
+        self.entry = loader.LIBRARIES[self.name]
         self.path = self.root / self.entry.path
         self.path.parent.mkdir(parents=True)
         self.path.touch()
+        self.manifest = self.root / "build/native.json"
+        self.manifest.parent.mkdir()
+        self.manifest.write_text(json.dumps({
+            "package_version": __version__,
+            "libraries": {x.path: "test" for x in loader.LIBRARIES.values()},
+        }))
         self.ops = SimpleNamespace(loaded_libraries=set(), load_library=Mock(side_effect=self.register))
         self.namespace = SimpleNamespace()
         setattr(self.ops, self.entry.namespace, self.namespace)
@@ -48,6 +56,14 @@ class LoaderTest(unittest.TestCase):
         self.ops.load_library.assert_called_once_with(str(self.path.resolve()))
         with self.assertRaisesRegex(RuntimeError, "already loaded"):
             loader.load("quanta2a", self.root / "another.so")
+
+    def test_wrong_release_rejected_before_registration(self):
+        record = json.loads(self.manifest.read_text())
+        record["package_version"] = "0.7.1" if __version__ == "0.7.3" else "0.7.3"
+        self.manifest.write_text(json.dumps(record))
+        with self.assertRaisesRegex(RuntimeError, "does not match"):
+            loader.load(self.name)
+        self.ops.load_library.assert_not_called()
 
     def test_external_registration(self):
         self.register(str(self.path.resolve()))
