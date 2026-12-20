@@ -73,6 +73,38 @@ class NPUFusionMeta(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 quanta2a_ops.v_pack_bhsd(v, 257, blocks=limit)
 
+    def test_sp8_split_bounds(self):
+        from xgen_ops import quanta2a_ops as ops
+
+        def unpack(splits, out_sq=0):
+            rows = sum(s + (s // 128 + 3) // 4 for s in splits)
+            k = self.tensor(rows, 128, dtype=self.torch.int8)
+            return ops.post_a2a_unpack_k_pack_kgroup_uneven(k, 1, splits, 32, out_sq=out_sq)
+
+        for splits in ([1024] * 8, [896, 1152] * 4, [32768] * 8):
+            data, scales = unpack(splits)
+            self.assertEqual(tuple(data.shape), (1, 1, sum(splits), 128))
+            self.assertEqual(tuple(scales.shape), (1, 1, sum(splits) // 128))
+        with self.assertRaisesRegex(RuntimeError, "length 8"):
+            unpack([4096])
+        for splits in ([32768] * 7 + [33792], [129] * 8, [0] * 8, [128] * 7 + [256]):
+            with self.assertRaises(RuntimeError):
+                unpack(splits)
+        with self.assertRaisesRegex(RuntimeError, "262144"):
+            unpack([32768] * 8, out_sq=263168)
+
+    def test_video_only_rope_and_swiglu(self):
+        from xgen_ops import quanta2a_ops as ops
+
+        self.assertFalse(hasattr(ops, "swiglu_gate_first"))
+        q = self.tensor(1, 129, 8, 64, dtype=self.torch.float16)
+        freq = self.tensor(129, 48, dtype=self.torch.float32)
+        for output in ops.vae_qknorm_rope_bnsd(q, q, q, freq, freq):
+            self.assertEqual(tuple(output.shape), (1, 8, 129, 64))
+        other = self.tensor(129, 32, dtype=self.torch.float32)
+        with self.assertRaises(RuntimeError):
+            ops.vae_qknorm_rope_bnsd(q, q, q, other, other)
+
     def test_device_remains_uninitialized(self):
         self.assertFalse(self.torch.npu.is_initialized())
 

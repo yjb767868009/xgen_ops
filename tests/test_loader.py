@@ -59,7 +59,7 @@ class LoaderTest(unittest.TestCase):
 
     def test_wrong_release_rejected_before_registration(self):
         record = json.loads(self.manifest.read_text())
-        record["package_version"] = "0.7.1" if __version__ == "0.7.3" else "0.7.3"
+        record["package_version"] = "0.7.3"
         self.manifest.write_text(json.dumps(record))
         with self.assertRaisesRegex(RuntimeError, "does not match"):
             loader.load(self.name)

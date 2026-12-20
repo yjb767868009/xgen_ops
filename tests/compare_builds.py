@@ -109,7 +109,6 @@ def run(root, result):
         "fast_norm": lambda: fast.f2bc_fast_norm(x, w, table, table, idx),
         "fast_res": lambda: fast.f2bc_fast_res(x, y, table, w, table, table, idx),
         "fast_swiglu": lambda: fast.swiglu_fast(u),
-        "gate_first": lambda: fast.swiglu_gate_first(u),
         "vae": lambda: fast.vae_qknorm_rope_bnsd(half, half, half, freq, freq),
         "sp8": lambda: fast.sp8_merge_quant(back),
         "split": lambda: fast.sp8_merge_quant_split(*ab),

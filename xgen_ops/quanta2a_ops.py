@@ -63,11 +63,6 @@ def swiglu_fast(u, *, tile=4800, blocks=None):
     return torch.ops.h3_quanta2a_ops.swiglu_fast(u, int(tile), _resolve_blocks(blocks, u))
 
 
-def swiglu_gate_first(u, *, tile=4800, blocks=None):
-    _ensure_loaded()
-    return torch.ops.h3_quanta2a_ops.swiglu_gate_first(u, int(tile), _resolve_blocks(blocks, u))
-
-
 def vae_qknorm_rope_bnsd(q, k, v, cos, sin, *, eps=1e-5, blocks=None):
     _ensure_loaded()
     return torch.ops.h3_quanta2a_ops.vae_qknorm_rope_bnsd(
