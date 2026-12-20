@@ -9,9 +9,10 @@ PyTorch fusion operators for Huawei Ascend, extracted from xGen V0.7.3.
 | xGen | xgen_ops 标签 | 默认库 | 接口 | 主要区别 |
 |---|---|---:|---:|---|
 | [v0.7.1](https://github.com/lightnateriver/xGen/tree/9f49ece64c36c5b1e1fab527ce2df7e02826023d) | [v0.7.1](https://github.com/yjb767868009/xgen_ops/tree/v0.7.1) | 7 | 9 | 原版 A2 算子，分核上限 40 |
-| [V0.7.3](https://github.com/lightnateriver/xGen/tree/f5ace1c6d0ed09b094fd74659e90c953637d4740) | [v0.7.3](https://github.com/yjb767868009/xgen_ops/tree/v0.7.3) | 8 | 34 | 新增残差归一化量化和 24 个 F5 接口，保留独立包的 A2 适配 |
+| [v0.7.2-temp](https://github.com/lightnateriver/xGen/tree/b8111a07ccc9f6c08b15d24b69c2e89141f5e652) | [v0.7.2](https://github.com/yjb767868009/xgen_ops/tree/v0.7.2) | 8 | 33 | 视频 SP8 分片泛化，支持等长与不等长分片和尾部填充 |
+| [V0.7.3](https://github.com/lightnateriver/xGen/tree/f5ace1c6d0ed09b094fd74659e90c953637d4740) | [v0.7.3](https://github.com/yjb767868009/xgen_ops/tree/v0.7.3) | 8 | 34 | 支持 24 个 F5 接口，含 gate-first SwiGLU、图像 RoPE 和本地拆包 |
 
-两个版本使用相同的包名和部分相同的 Torch 命名空间。每个环境安装一个版本，切换后重启 Python 进程。建议使用不同源码目录和虚拟环境。切换标签后请重新构建，避免复用旧目录的动态库。
+各版本使用相同的包名和部分相同的 Torch 命名空间。每个环境安装一个版本，切换后重启 Python 进程。建议使用不同源码目录和虚拟环境。切换标签后请重新构建，避免复用旧目录的动态库。
 
 **使用 xGen V0.7.3**　请直接查看[双仓安装和八库接入](#xgen-v073)。只调用算子时按下节安装。
 
