@@ -8,4 +8,4 @@ endforeach()
 
 add_custom_target(h3_fusion ALL DEPENDS
     h3_swiglu_quant_reuse h3_gate_residual h3_norm_affine_quant2_cached
-    h3_partial_rope h3_phaa_layout h3_phaa_preprocess h3_merge_quant)
+    h3_partial_rope h3_phaa_layout_v2 h3_phaa_preprocess_v2 h3_merge_quant_v2)

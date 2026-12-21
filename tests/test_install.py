@@ -62,11 +62,32 @@ class FusionInstall(unittest.TestCase):
     def test_exact_skus(self):
         for suffix in ("1", "2", "2C", "3", "4", "4-1"):
             self.assertEqual(target.family("Ascend910B" + suffix), "ascend910b")
-        with self.assertRaises(ValueError):
-            target.family("Ascend910_9392")
+        self.assertEqual(target.family("Ascend910_9392"), "ascend910_93")
+        for soc in ("Ascend910_9391", "Ascend910_9392X", "Ascend910_93", "Ascend910C"):
+            with self.assertRaises(ValueError):
+                target.family(soc)
         for invalid in ("", "Ascend910B", "Ascend910B20", "Ascend910B3X", "Ascend910_939", "Ascend950"):
             with self.assertRaises(ValueError):
                 target.family(invalid)
+
+    def test_9392_profile_and_ops(self):
+        profile = "SoC_version=Ascend910_9392\nShort_SoC_version=Ascend910_93\nNpuArch=2201\n"
+        self.info.write_text("package_name=Ascend-cann-910_93-ops\n")
+        with patch.dict(sys.modules, torch=None, torch_npu=None):
+            for bad in (self.config, profile.replace("_9392", "_9391"), profile.replace("2201", "1001"),
+                        profile.replace("910_93\n", "910B\n")):
+                self.ini.write_text(bad)
+                with self.assertRaises(ValueError):
+                    target.select_target(self.root, False)
+            self.ini.write_text(profile)
+            self.assertEqual(target.select_target(self.root, False)[0], "Ascend910_9392")
+        torch = Mock()
+        with patch.dict(sys.modules, torch=torch, torch_npu=Mock()):
+            torch.npu.get_device_name.return_value = "Ascend910_9392"
+            self.assertEqual(target.select_target(self.root, True)[0], "Ascend910_9392")
+            torch.npu.get_device_name.return_value = "Ascend910_9391"
+            with self.assertRaises(ValueError):
+                target.select_target(self.root, True)
 
     def test_driver_error_propagates(self):
         with patch.dict(sys.modules, torch=Mock(), torch_npu=Mock()):

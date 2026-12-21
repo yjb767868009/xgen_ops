@@ -1,7 +1,7 @@
 """Implementation limits, independent of task duration or reference count.
 
-Widths are bounded by the current UB/reduction implementations. PHAA geometry
-is fixed by the layout kernels. Unsupported calls must use native operators.
+Widths are bounded by the current UB/reduction implementations. PHAA v2 accepts
+runtime geometry. The PHAA constants below describe the default layout. Unsupported calls must use native operators.
 """
 import os
 
@@ -14,7 +14,8 @@ PHAA_CHUNKS = 7
 PHAA_HEADS = 56
 PHAA_HEAD_DIM = 128
 PHAA_CHUNK_HEADS = 2
-MERGE_MAX_SEQUENCE = 1 << 20
+MERGE_MIN_WIDTH = 3072
+MERGE_MAX_WIDTH = 14336
 MAX_VECTOR_BLOCKS = 40
 
 

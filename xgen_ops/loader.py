@@ -1,10 +1,12 @@
 """Register each Torch namespace once, without probing any NPU at import."""
+from functools import lru_cache
 import json
 from pathlib import Path
 from threading import Lock
 from typing import NamedTuple
 
 from ._version import __version__
+from .target import family
 
 
 class Library(NamedTuple):
@@ -18,9 +20,9 @@ LIBRARIES = {
     "gate": Library("f2a/build/libh3_gate_residual.so", "h3_phaa_gate_residual", "gate_residual"),
     "norm": Library("f2_nq2/build/libh3_norm_affine_quant2_cached.so", "h3_phaa_nq2_cached", "fused"),
     "rope": Library("f3/build/libh3_partial_rope.so", "h3_phaa_partial_rope", "partial_rope_pair"),
-    "layout": Library("f4/build/libh3_phaa_layout.so", "h3_phaa_layout", "pack"),
-    "preprocess": Library("f4_preprocess/build/libh3_phaa_preprocess.so", "h3_phaa_preprocess", "run"),
-    "merge": Library("f4_merge_quant/build/libh3_merge_quant.so", "h3_phaa_merge_quant", "fused"),
+    "layout": Library("f4/build/libh3_phaa_layout_v2.so", "h3_phaa_layout_v2", "pack"),
+    "preprocess": Library("f4_preprocess/build/libh3_phaa_preprocess_v2.so", "h3_phaa_preprocess_v2", "run"),
+    "merge": Library("f4_merge_quant/build/libh3_merge_quant_v2.so", "h3_phaa_merge_quant_v2", "fused"),
 }
 _root = Path(__file__).resolve().parent
 _loaded = {}
@@ -34,6 +36,18 @@ def build_record():
     if record.get("package_version") != __version__ or set(record.get("libraries", {})) != expected:
         raise RuntimeError(f"Native build does not match xgen-ops {__version__}. Reinstall in a clean checkout.")
     return record
+
+
+@lru_cache(maxsize=None)
+def check_device(index):
+    """Check the installed build once per NPU. Never called by CPU/Meta dispatch."""
+    import torch
+
+    record = build_record()
+    compiled = record["compiler_soc"]
+    actual = torch.npu.get_device_name(index)
+    if family(compiled) != family(actual) or record["family"] != family(actual):
+        raise RuntimeError(f"Built for {compiled}, running on {actual}. Rebuild xgen-ops for this device.")
 
 
 def load(name, path=None):
@@ -63,6 +77,8 @@ def load(name, path=None):
             torch.ops.load_library(str(library))
         if not hasattr(ops, entry.probe):
             raise RuntimeError(f"{library.name} did not register {entry.namespace}.{entry.probe}")
+        if name == "layout" and not all(hasattr(ops, op) for op in ("back", "merge")):
+            raise RuntimeError(f"{library.name} is missing PHAA v2 layout operators")
         _loaded[name] = (library, ops)
         return ops
 

@@ -10,7 +10,7 @@ from xgen_ops.loader import LIBRARIES
 
 class ReleaseTest(unittest.TestCase):
     def test_package_and_export_surface(self):
-        self.assertEqual(xgen_ops.__version__, "0.7.1")
+        self.assertEqual(xgen_ops.__version__, "0.7.1+910bc")
         self.assertEqual(set(VARIABLES), set(LIBRARIES))
         self.assertEqual(len(set(VARIABLES.values())), 7)
         self.assertEqual(len(LIBRARIES), 7)

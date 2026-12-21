@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 import torch_npu  # noqa: F401
 
-from .loader import LIBRARIES, build_record, load
+from .loader import LIBRARIES, build_record, check_device, load
 
 ROOT = Path(__file__).resolve().parent
 
@@ -65,20 +65,21 @@ def check():
     packed[:, :, :, :, 1] = torch.arange(28, dtype=bf).reshape(7, 4, 1, 1)
     merged = packed.permute(2, 1, 0, 3, 4).reshape(1, 17, 7168)
     out = torch.empty_like(merged, device="npu")
-    ops.h3_phaa_layout.merge(packed.npu(), out)
+    ops.h3_phaa_layout_v2.merge(packed.npu(), out, 4, 7)
     exact("layout", (out,), (merged,))
-    exact("merge_quant", ops.h3_phaa_merge_quant.fused(packed.npu()),
+    exact("merge_quant", ops.h3_phaa_merge_quant_v2.fused(packed.npu(), 1, 17, 56, 4, 7),
           (merged[0].to(torch.int8), torch.ones(17)))
 
     a = x.unsqueeze(1).repeat(1, 2, 1, 1)
     z = torch.zeros_like(a)
     pad = torch.nn.functional.pad(a.half(), (0, 0, 0, 256 - rows))
-    exact("preprocess", ops.h3_phaa_preprocess.run(a.npu(), (-a).npu(), z.npu()),
+    exact("preprocess", ops.h3_phaa_preprocess_v2.run(a.npu(), (-a).npu(), z.npu()),
           (pad, -pad, torch.zeros_like(pad)))
 
 
 if __name__ == "__main__":
     torch.npu.set_device(0)
+    check_device(0)
     profile = load_libraries()
     check()
     torch.npu.synchronize()

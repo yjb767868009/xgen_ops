@@ -1,4 +1,4 @@
-"""Print verified shell exports for original xGen checkouts using library paths."""
+"""Print verified shell exports for matching 910BC PHAA v2 checkouts using library paths."""
 import hashlib
 from pathlib import Path
 import shlex

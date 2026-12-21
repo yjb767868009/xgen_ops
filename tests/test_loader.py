@@ -44,6 +44,35 @@ class LoaderTest(unittest.TestCase):
         self.ops.loaded_libraries.add(path)
         setattr(self.namespace, self.entry.probe, Mock())
 
+    def test_device_family_and_exact_9392(self):
+        loader.check_device.cache_clear()
+        self.addCleanup(loader.check_device.cache_clear)
+        record = json.loads(self.manifest.read_text())
+        for compiled, family, valid, invalid in (
+            ("Ascend910B2", "ascend910b", "Ascend910B3", "Ascend910_9392"),
+            ("Ascend910_9392", "ascend910_93", "Ascend910_9392", "Ascend910B3"),
+        ):
+            loader.check_device.cache_clear()
+            record.update(compiler_soc=compiled, family=family)
+            self.manifest.write_text(json.dumps(record))
+            npu = sys.modules["torch"].npu = Mock()
+            npu.get_device_name.side_effect = [valid, invalid, "Ascend910_9391"]
+            loader.check_device(0)
+            loader.check_device(0)
+            with self.assertRaisesRegex(RuntimeError, "Rebuild"):
+                loader.check_device(1)
+            with self.assertRaises(ValueError):
+                loader.check_device(2)
+            self.assertEqual(npu.get_device_name.call_count, 3)
+
+    def test_reject_v1_phaa(self):
+        record = json.loads(self.manifest.read_text())
+        record["libraries"] = {p.replace("_v2.so", ".so"): h for p, h in record["libraries"].items()}
+        self.manifest.write_text(json.dumps(record))
+        with self.assertRaisesRegex(RuntimeError, "does not match"):
+            loader.load("layout")
+        self.ops.load_library.assert_not_called()
+
     def test_lazy_import(self):
         subprocess.run([sys.executable, "-c",
                         "import sys, xgen_ops; assert not {'torch','torch_npu','x_base'} & sys.modules.keys()"],

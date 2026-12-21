@@ -16,7 +16,7 @@ if(NOT NPU_STATUS EQUAL 0 OR "${NPU_PATH}" STREQUAL "")
 endif()
 
 # ASC compiles for an ISA, unlike ascendc.cmake's SKU-specific interface.
-# Validate the selected A2 configuration without initializing a device.
+# Validate the selected 910B or 9392 configuration without initializing a device.
 if(DEFINED ENV{H3_NPU_ARCH} AND NOT "$ENV{H3_NPU_ARCH}" STREQUAL "dav-2201")
     message(FATAL_ERROR "H3 vector operators require dav-2201")
 endif()

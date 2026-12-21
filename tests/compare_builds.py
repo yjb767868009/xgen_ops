@@ -50,15 +50,15 @@ def run(root, result):
     send = torch.empty(4, 17, 1, 256, dtype=bf, device="npu")
 
     def merge():
-        ops.h3_phaa_layout.merge(layout, out)
+        ops.h3_phaa_layout_v2.merge(layout, out, 4, 7)
         return out
 
     def pack():
-        ops.h3_phaa_layout.pack(src, src, src, *sends)
+        ops.h3_phaa_layout_v2.pack(src, src, src, *sends, 4, 7)
         return tuple(sends)
 
     def pack_back():
-        ops.h3_phaa_layout.back(attention, send, 17, 67)
+        ops.h3_phaa_layout_v2.back(attention, send)
         return send
 
     cases = {
@@ -69,8 +69,8 @@ def run(root, result):
         "merge": merge,
         "pack": pack,
         "back": pack_back,
-        "merge_quant": lambda: ops.h3_phaa_merge_quant.fused(layout),
-        "pre": lambda: ops.h3_phaa_preprocess.run(pre, pre, pre),
+        "merge_quant": lambda: ops.h3_phaa_merge_quant_v2.fused(layout, 1, 97, 56, 4, 7),
+        "pre": lambda: ops.h3_phaa_preprocess_v2.run(pre, pre, pre),
     }
     report = dict(soc=torch.npu.get_device_name(0), libraries={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in libraries}, outputs={}, api_us={})

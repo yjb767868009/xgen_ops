@@ -1,6 +1,6 @@
 """Inference-only tensor interfaces for the seven v0.7.1 libraries."""
 from .capabilities import get_vector_blocks
-from .loader import load
+from .loader import check_device, load
 
 
 def _limit(tensor, blocks):
@@ -10,6 +10,9 @@ def _limit(tensor, blocks):
 def _check(*tensors):
     if any(t.requires_grad for t in tensors):
         raise ValueError("These operators are inference-only. Detach parameters before calling.")
+    device = tensors[0].device
+    if device.type == "npu":
+        check_device(device.index)
 
 
 def swiglu_quant(u, *, tile=4096, blocks=None, scale_mode=1):
@@ -36,31 +39,37 @@ def partial_rope(q, k, cos, sin, *, tile_heads=32, blocks=None):
     return load("rope").partial_rope_pair(q, k, cos, sin, tile_heads, _limit(q, blocks))
 
 
-def pack_qkv(q, k, v, q_send, k_send, v_send, *, tile=64, blocks=None):
-    """Write the three SP4 PHAA7 send buffers supplied by the caller."""
+def pack_qkv(q, k, v, q_send, k_send, v_send, *, W=4, P=7, tile=64, blocks=None):
+    """Pack [B,S,H,128] into P consecutive [W,S,B,chunk_heads,128] stripes."""
     _check(q, k, v, q_send, k_send, v_send)
-    load("layout").pack(q, k, v, q_send, k_send, v_send, tile, _limit(q, blocks))
+    load("layout").pack(q, k, v, q_send, k_send, v_send, W, P, tile, _limit(q, blocks))
 
 
-def pack_back(attn, back_send, *, S, L, tile=64, blocks=None):
-    """Write a [4,S,1,256] send buffer for L=4*S or L=4*S-1."""
+def pack_back(attn, back_send, *, S, L, W=4, tile=64, blocks=None):
+    """Write [W,S,B,C*128] from [B,C,L,128] and zero up to W-1 padding rows."""
     _check(attn, back_send)
-    load("layout").back(attn, back_send, S, L, tile, _limit(attn, blocks))
+    if back_send.shape[:2] != (W, S) or attn.ndim != 4 or attn.shape[2] != L:
+        raise ValueError("Inconsistent return geometry")
+    load("layout").back(attn, back_send, tile, _limit(attn, blocks))
 
 
-def merge_back(back_recv, merged, *, tile=64, blocks=None):
-    """Merge [7,4,S,1,256] into the caller's [1,S,7168] BF16 buffer."""
+def merge_back(back_recv, merged, *, W=4, P=7, tile=64, blocks=None):
+    """Merge packed return stripes into the caller's [B,S,H*128] BF16 buffer."""
     _check(back_recv, merged)
-    load("layout").merge(back_recv, merged, tile, _limit(back_recv, blocks))
+    load("layout").merge(back_recv, merged, W, P, tile, _limit(back_recv, blocks))
 
 
 def preprocess(q, k, v, *, tile=64, blocks=None):
-    """Convert two-head BF16 Q/K/V to FP16 and pad the sequence to a multiple of 256."""
+    """Convert [B,C,L,128] BF16 Q/K/V to FP16 and pad the sequence to a multiple of 256."""
     _check(q, k, v)
     return load("preprocess").run(q, k, v, tile, _limit(q, blocks))
 
 
-def merge_quant(back_recv, *, blocks=None):
-    """Merge SP4 PHAA7 outputs and return quantized rows and their scales."""
+def merge_quant(back_recv, *, B=1, S=None, H=56, W=4, P=7, D=128, blocks=None):
+    """Merge PHAA stripes into quantized [B*S,H*D] rows and [B*S] scales."""
     _check(back_recv)
-    return load("merge").fused(back_recv, _limit(back_recv, blocks))
+    if S is None:
+        if back_recv.ndim != 5:
+            raise ValueError("Flat packed input requires explicit sequence length S")
+        S = back_recv.shape[2]
+    return load("merge").fused(back_recv, B, S, H, W, P, D, _limit(back_recv, blocks))

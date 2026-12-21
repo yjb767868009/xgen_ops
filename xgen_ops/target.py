@@ -7,7 +7,9 @@ import re
 def family(soc):
     if re.fullmatch(r"Ascend910B(?:[1-4]|2C|4-1)", soc):
         return "ascend910b"
-    raise ValueError(f"Unsupported Ascend SoC {soc!r}, expected a 910B A2 SKU")
+    if soc == "Ascend910_9392":
+        return "ascend910_93"
+    raise ValueError(f"Unsupported Ascend SoC {soc!r}, expected a 910B SKU or Ascend910_9392")
 
 
 def has_device_nodes(dev=Path("/dev")):
@@ -27,8 +29,7 @@ def install_info(cann, name):
 
 
 def check_profile(cann, soc):
-    family(soc)
-    short = "Ascend910B"
+    short = "Ascend910B" if family(soc) == "ascend910b" else "Ascend910_93"
     roots = [cann / "data/platform_config", cann / "compiler/data/platform_config",
              *cann.glob("*/data/platform_config")]
     matches = []
@@ -54,9 +55,12 @@ def select_target(cann, online):
     else:
         packages = {value.casefold() for path in install_info(cann, "ascend_ops_install.info")
                     for key, value in fields(path) if key == "package_name"}
-        if packages != {"ascend-cann-910b-ops"}:
-            raise ValueError(f"Expected a unique Ascend-cann-910b-ops package in {cann}, got {sorted(packages)}")
-        soc = "Ascend910B2"
+        if packages == {"ascend-cann-910b-ops"}:
+            soc = "Ascend910B2"
+        elif packages == {"ascend-cann-910_93-ops"}:
+            soc = "Ascend910_9392"
+        else:
+            raise ValueError(f"Expected one 910b or 910_93 ops package in {cann}, got {sorted(packages)}")
     return soc, check_profile(cann, soc)
 
 

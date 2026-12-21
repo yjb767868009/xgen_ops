@@ -58,8 +58,35 @@ class NPUFusionMeta(unittest.TestCase):
         back = self.tensor(4, 17, 1, 256)
         self.ops.pack_back(self.tensor(1, 2, 67, 128), back, L=67, S=17)
         self.ops.merge_back(self.tensor(7, 4, 17, 1, 256), self.tensor(1, 17, 7168))
-        schema = str(self.torch.ops.h3_phaa_layout.pack._schemas[""])
+        schema = str(self.torch.ops.h3_phaa_layout_v2.pack._schemas[""])
         self.assertIn("Tensor(a!)", schema);self.assertIn("Tensor(b!)", schema);self.assertIn("Tensor(c!)", schema)
+
+    def test_variable_chunks_and_padding(self):
+        q = self.tensor(2, 17, 56, 128)
+        sends = [self.tensor(q.numel()) for _ in range(3)]
+        for W in (4, 8):
+            for P in range(1, 56 // W + 1):
+                self.ops.pack_qkv(q, q, q, *sends, W=W, P=P)
+                self.ops.merge_back(sends[0], self.tensor(2, 17, 7168), W=W, P=P)
+                quant, scale = self.ops.merge_quant(sends[0], B=2, S=17, W=W, P=P)
+                self.assertEqual((quant.shape, scale.shape), ((34, 7168), (34,)))
+            for pad in range(W):
+                length = W * 17 - pad
+                x = self.tensor(2, 3, length, 128)
+                self.ops.pack_back(x, self.tensor(W, 17, 2, 384), W=W, S=17, L=length)
+                self.assertEqual(self.ops.preprocess(x, x, x)[0].shape, (2, 3, 256, 128))
+
+    def test_invalid_layout_and_stride(self):
+        flat = self.tensor(17 * 7168)
+        with self.assertRaises(ValueError):
+            self.ops.merge_quant(flat)
+        with self.assertRaises(ValueError):
+            self.ops.pack_back(self.tensor(1, 2, 67, 128), self.tensor(4, 17, 1, 256), S=17, L=68)
+        for W, P in ((8, 8), (4, 0), (3, 2)):
+            with self.assertRaises(RuntimeError):
+                self.ops.merge_quant(flat, W=W, P=P, S=17)
+        with self.assertRaisesRegex(RuntimeError, "stride overflow"):
+            self.ops.merge_quant(self.tensor(1048576 * 7168), S=1048576, W=8, P=4)
 
     def test_v071_block_limit(self):
         u = self.tensor(1, 97, 256)
